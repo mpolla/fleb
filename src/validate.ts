@@ -56,6 +56,12 @@ const badDate: Rule = log => log.dateLines.filter(d => !d.valid).map(d => ({
     message: `"${d.value}" is not a valid date. Use the form "date yyyy-mm-dd".`,
 }));
 
+const ignoredWwff: Rule = log => (log.ignoredWwff || []).map(w => ({
+    line: w.line, severity: 'error' as Severity, code: 'ignored-wwff',
+    message: `${w.ref} is not used here. For your own park write "mywwff ${w.ref}"; ` +
+        `for the other station's, put it on the QSO line.`,
+}));
+
 const noTime: Rule = log => firstOf(log, (_q, i) => !log.meta[i].timeSeen, 'warning', 'no-time',
     'No time given yet, so this QSO is logged at 00:00 UTC. Start the line with "hhmm".');
 
@@ -143,7 +149,7 @@ const futureDate: Rule = (log, { today }) => {
 };
 
 const RULES: Rule[] = [
-    badDate, noMycall, noDate, noBand, noMode,
+    badDate, ignoredWwff, noMycall, noDate, noBand, noMode,
     noTime, timeBackwards, dupe, freqBand, ownCall, futureDate,
 ];
 

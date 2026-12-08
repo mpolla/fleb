@@ -286,6 +286,15 @@ describe('validateLog', () => {
     expect(codes(HEADER + "1826 oh2cme\n")).toEqual(['own-call']);
   });
 
+  test('WWFF reference alone on a line is reported, mywwff and QSO-line refs are not', () => {
+    const d = run(HEADER + "ohff-0039\n1826 sm1abc\n");
+    expect(d).toEqual([expect.objectContaining({ line: 3, code: 'ignored-wwff', severity: 'error',
+      message: expect.stringContaining('mywwff OHFF-0039') })]);
+    expect(codes("mycall oh2cme\nmywwff ohff-0039\ndate 2026-12-01\n20m cw\n1826 sm1abc\n")).toEqual([]);
+    expect(codes(HEADER + "1826 sm1abc ohff-0039\n")).toEqual([]);
+    expect(codes(HEADER + "1826 sm1abc wwff ohff-0039\n")).toEqual([]);
+  });
+
   test('future date', () => {
     expect(codes("mycall oh2cme\ndate 2027-01-01\n20m cw\n1826 sm1abc\n")).toEqual(['future-date']);
   });

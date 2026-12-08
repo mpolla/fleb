@@ -895,6 +895,8 @@ export interface ParsedLog {
     qsos: any[];
     meta: QsoMeta[];
     dateLines: DateLine[];
+    // WWFF references on lines that are neither a QSO nor "mywwff": dropped.
+    ignoredWwff: { line: number; ref: string }[];
 }
 
 const isRealDate = (s: string) => {
@@ -915,6 +917,7 @@ export function parseLog(notestuff, interpolate = true, consecutiveserials = fal
     let jsonarray = [];
     let meta: QsoMeta[] = [];
     let dateLines: DateLine[] = [];
+    let ignoredWwff: { line: number; ref: string }[] = [];
     let timeSeen = false;
     let notesWithoutComments = notestuff.replaceAll("\{.*\}", "");
     let lines = notesWithoutComments.split("\n");
@@ -1028,12 +1031,17 @@ export function parseLog(notestuff, interpolate = true, consecutiveserials = fal
             timeSeen = timeSeen || qsoline.qsotimeknown;
             jsonarray.push(qsoline);
             meta.push({ line: i, date: DATE, timeSeen });
+        } else if (!line.match(/mywwff/)) {
+            let ref = parseWwffref(line);
+            if (ref !== null) {
+                ignoredWwff.push({ line: i, ref });
+            }
         }
     }
 
     let interpolated = interpolate ? interpolateTimes(jsonarray) : fillTimes(jsonarray);
     let qsos = consecutiveserials ? fixSerials(interpolated) : interpolated;
-    return { qsos, meta, dateLines };
+    return { qsos, meta, dateLines, ignoredWwff };
 }
 
 const handleMywwff = (line) => {

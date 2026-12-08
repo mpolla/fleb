@@ -67,7 +67,7 @@
             <dt><mark class="fleb-grid">#JO76</mark></dt><dd>Their locator</dd>
             <dt><mark class="fleb-qsocomment">&lt;nice signal&gt;</mark></dt><dd>QSO comment</dd>
             <dt><mark class="fleb-qslmsg">{TNX FB QSO}</mark></dt><dd>QSL message for this QSO (overrides <code>qslmsg</code>)</dd>
-            <dt><mark class="fleb-wwff">laff-0123</mark></dt><dd>Their WWFF reference</dd>
+            <dt><mark class="fleb-wwff">laff-0123</mark></dt><dd>Their WWFF reference. Your own needs <code>mywwff</code>; a reference alone on a line is ignored</dd>
             <dt><mark class="fleb-sota">sota SM/NB-011</mark></dt><dd>Their SOTA summit</dd>
             <dt><mark class="fleb-pota">pota K-1234</mark></dt><dd>Their POTA park (park-to-park: logged only when <code>mypota</code> is set)</dd>
           </dl>

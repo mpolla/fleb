@@ -151,7 +151,10 @@ if (notesEl) registerHighlighter(highlightWithinTextarea(notesEl, {
             className: 'fleb-wwff'
         },
         {
-            highlight: /(wwff )?[a-z]{1,2}ff-[0-9]{4}/gi,
+            // Their WWFF reference: only together with something else on the
+            // line (the QSO). A lone reference is ignored by the parser, so it
+            // must not look accepted; your own needs "mywwff" (rule above).
+            highlight: /(?<=\S[^\S\n]+)(?<!^[^\S\n]*(my)?wwff[^\S\n]+)(wwff )?[a-z]{1,2}ff-[0-9]{4}|(wwff )?[a-z]{1,2}ff-[0-9]{4}(?=[^\S\n]+\S)/gim,
             className: 'fleb-wwff'
         },
         {
