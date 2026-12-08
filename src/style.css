@@ -271,6 +271,49 @@ input {
 }
 .view-toggles button:disabled { cursor: default; }
 
+/* Distraction-free phone layout (App.vue enterImmersive): only the focused
+   panel, edge to edge, ending right above the soft keyboard (--app-h, set
+   from visualViewport in index.ts). The editor leaves room for its one-line
+   problem strip (.diag-strip, 1.8rem). */
+html:has(.grid-container.immersive),
+html:has(.grid-container.immersive) body {
+    overflow: hidden;
+    margin: 0;
+}
+.grid-container.immersive {
+    max-width: none;
+    width: 100%;                            /* phone rule sets 97% */
+    margin: 0;
+    padding: 0;
+    border: none;
+    gap: 0;
+    height: var(--app-h, 100dvh);
+}
+.grid-container.immersive .header,
+.grid-container.immersive .footer { display: none; }
+.grid-container.immersive .grid-item { padding: 0; }
+.grid-container.immersive .panel-log { padding: 0 .3rem; }  /* clear rounded screen corners */
+.grid-container.immersive #notes {
+    height: calc(var(--app-h, 100dvh) - 1.8rem);
+    border-left: none;
+    border-right: none;
+    border-top: none;
+}
+.grid-container.immersive .flebmap {
+    height: var(--app-h, 100dvh);
+    margin-top: 0;
+}
+.grid-container.immersive .panel-list {  /* page scroll is locked; scroll here */
+    height: var(--app-h, 100dvh);
+    overflow-y: auto;
+}
+.grid-container.immersive .panel-focus {   /* finger-sized exit */
+    width: 2.6rem;
+    height: 2.6rem;
+    opacity: .9;
+}
+.grid-container.immersive .panel-focus svg { width: 1.8rem; height: 1.8rem; }
+
 /* The list fills its panel instead of its old fixed 25rem. */
 .panel-list table.qsotable,
 .panel-list table.flebstats { width: 100%; }

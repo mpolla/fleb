@@ -25,6 +25,19 @@ const app = createApp(App);
 app.use(router);
 app.mount('#app')
 
+// Height actually visible above the soft keyboard, as --app-h on <html>. The
+// phone full-screen layout (.immersive in style.css) sizes the editor with it,
+// because 100dvh does not shrink when the keyboard opens.
+const vv = window.visualViewport;
+if (vv) {
+  const setAppHeight = () => {
+    document.documentElement.style.setProperty('--app-h', `${Math.round(vv.height)}px`);
+  };
+  vv.addEventListener('resize', setAppHeight);
+  vv.addEventListener('scroll', setAppHeight);
+  setAppHeight();
+}
+
 // Register the Workbox-generated service worker (production builds only; see
 // webpack.config.js). Enables offline logging - the whole point in the field.
 declare const __PROD__: boolean;

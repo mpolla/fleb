@@ -1,6 +1,6 @@
 <template>
 
-  <div class="grid-container" :class="viewClass">
+  <div class="grid-container" :class="[viewClass, { immersive }]">
 
     <div class="grid-item header">
       <h1 title="Fast Log Entry in-Browser">FLEB</h1>
@@ -151,6 +151,9 @@ import SyntaxHelp from "./components/SyntaxHelp.vue";
 
 const HELP_KEY = 'fleb.syntaxHelp';
 const VIEW_KEY = 'fleb.view';
+// Phone-size screens: here the full-screen button means real full screen
+// (page UI hidden, browser full screen where supported), as on YouTube.
+const PHONE_QUERY = '(max-width: 600px)';
 const PANEL_IDS = ['log', 'list', 'map'];
 
 // Material Design "fullscreen" / "fullscreen_exit" (Apache-2.0): the corner
@@ -228,6 +231,8 @@ export default {
       view: initialView(),
       // The combination to go back to when leaving a focused (single) panel.
       viewBeforeFocus: null,
+      // Distraction-free phone layout; not persisted, a reload starts normal.
+      immersive: false,
       show: {
         statistics: true,
         export: true,
@@ -283,6 +288,13 @@ export default {
         this.$nextTick(() => document.getElementById('notes')?.focus());
       }
     },
+    // Showing a second panel (toolbar is hidden then, but Alt+digit isn't)
+    // ends the full-screen layout.
+    visibleCount(n) {
+      if (n > 1) {
+        this.leaveImmersive();
+      }
+    },
     view: {
       handler(v) {
         try {
@@ -298,10 +310,12 @@ export default {
   created() {
     window.addEventListener('beforeunload', this.beforeWindowUnload)
     window.addEventListener('keydown', this.helpShortcut)
+    document.addEventListener('fullscreenchange', this.onFullscreenChange)
   },
   unmounted() {
     window.removeEventListener('beforeunload', this.beforeWindowUnload)
     window.removeEventListener('keydown', this.helpShortcut)
+    document.removeEventListener('fullscreenchange', this.onFullscreenChange)
   },
 
   methods: {
@@ -314,6 +328,7 @@ export default {
         e.preventDefault();
         const n = +e.code.slice(5);
         if (n === 0) {
+          this.leaveImmersive();
           this.view = { log: true, list: true, map: true };
           this.viewBeforeFocus = null;
         } else {
@@ -340,6 +355,9 @@ export default {
     },
     focusTitle(id) {
       const i = PANEL_IDS.indexOf(id) + 1;
+      if (this.immersive && this.isFocused(id)) {
+        return 'Exit full screen';
+      }
       return this.isFocused(id)
         ? `Restore the other panels (Alt+${i})`
         : `Show only this panel (Alt+${i})`;
@@ -348,11 +366,42 @@ export default {
       if (this.isFocused(id)) {
         // Back to what was showing before; if focus came from a fresh load,
         // there is nothing to go back to, so show everything.
+        this.leaveImmersive();
         this.view = this.viewBeforeFocus ?? { log: true, list: true, map: true };
         this.viewBeforeFocus = null;
       } else {
         this.viewBeforeFocus = { ...this.view };
         this.view = { log: false, list: false, map: false, [id]: true };
+        if (window.matchMedia && window.matchMedia(PHONE_QUERY).matches) {
+          this.enterImmersive();
+        }
+      }
+    },
+    enterImmersive() {
+      this.immersive = true;
+      // Progressive enhancement: hides the address bar on Android browsers.
+      // Must run inside the click/key handler. iPhone Safari has no element
+      // full screen; the page-level layout above still applies there.
+      try {
+        document.documentElement.requestFullscreen?.()?.catch(() => {});
+      } catch (e) { /* not allowed or not supported */ }
+    },
+    leaveImmersive() {
+      if (!this.immersive) {
+        return;
+      }
+      this.immersive = false;
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.()?.catch(() => {});
+      }
+    },
+    // The browser ended full screen itself (Android back gesture, Esc):
+    // leave the layout too and bring the previous panels back.
+    onFullscreenChange() {
+      if (!document.fullscreenElement && this.immersive) {
+        this.immersive = false;
+        this.view = this.viewBeforeFocus ?? { log: true, list: true, map: true };
+        this.viewBeforeFocus = null;
       }
     },
     nollaile() {
