@@ -922,7 +922,7 @@ export function makeJsonArray(notestuff, interpolate = true, consecutiveserials 
             continue;
         }
 
-        if (line.match(/day \+\+/)) {
+        if (line.match(/day \+/)) {
             handleDateIncrement(line);
         }
 
