@@ -5,6 +5,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import App from './App.vue';
 
 import { highlightWithinTextarea } from "./highlighter";
+import { diagnosticRanges, registerHighlighter } from "./diagnostics";
 
 import Favicon from 'favicon.ico';
 
@@ -68,7 +69,8 @@ import './style.css';
 import './jquery.highlight-within-textarea.css';
 
 const notesEl = document.getElementById('notes') as HTMLTextAreaElement | null;
-if (notesEl) highlightWithinTextarea(notesEl, {
+if (notesEl) registerHighlighter(highlightWithinTextarea(notesEl, {
+    extraRanges: diagnosticRanges,
 
     highlight: [
         {
@@ -192,4 +194,4 @@ if (notesEl) highlightWithinTextarea(notesEl, {
             className: 'fleb-serial'
         }
     ]
-});
+}));

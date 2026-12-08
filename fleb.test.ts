@@ -224,3 +224,69 @@ test('FLEB\'s own demo file flebdemo.txt (incl. ft8 rsts)', () => {
       .replace(FLE_ID, FLEB_ID);
   expect(printAdif(makeJsonArray(txt, true, false), true)).toBe(adi);
 })
+
+describe('validateLog', () => {
+  const { parseLog } = require("./src/fleb");
+  const { validateLog } = require("./src/validate");
+  const TODAY = new Date("2026-12-08T12:00:00Z");
+  const HEADER = "mycall oh2cme\ndate 2026-12-01\n20m cw\n";
+  const run = (text: string) => validateLog(parseLog(text), { today: TODAY });
+  const codes = (text: string) => run(text).map(d => d.code);
+
+  test('empty log and header-only log are silent', () => {
+    expect(run("")).toEqual([]);
+    expect(run("# Header\nmycall \nmygrid \noperator \n\n# Log\ndate 2026-12-08\n")).toEqual([]);
+  });
+
+  test('a complete log has no diagnostics', () => {
+    expect(run(HEADER + "1826 sm1abc\n27 la1zyz\n")).toEqual([]);
+  });
+
+  test('missing mycall is reported once, on the first QSO line', () => {
+    const d = run("date 2026-12-01\n20m cw\n1826 sm1abc\n27 la1zyz\n");
+    expect(d.filter(x => x.code === 'no-mycall')).toEqual([
+      expect.objectContaining({ line: 2, severity: 'error', message: expect.stringContaining('(+1 more QSO)') }),
+    ]);
+  });
+
+  test('missing date, band and mode', () => {
+    expect(codes("mycall oh2cme\n20m cw\n1826 sm1abc\n")).toContain('no-date');
+    expect(codes("mycall oh2cme\ndate 2026-12-01\ncw\n1826 sm1abc\n")).toContain('no-band');
+    expect(codes("mycall oh2cme\ndate 2026-12-01\n20m\n1826 sm1abc\n")).toContain('no-mode');
+  });
+
+  test('invalid date', () => {
+    const d = run("mycall oh2cme\ndate 2026-13-40\n20m cw\n1826 sm1abc\n");
+    expect(d).toContainEqual(expect.objectContaining({ line: 1, code: 'bad-date' }));
+  });
+
+  test('no time before the first QSO', () => {
+    expect(codes(HEADER + "sm1abc\n1830 la1zyz\n")).toEqual(['no-time']);
+    expect(codes(HEADER + "1826\nsm1abc\n")).toEqual([]);
+  });
+
+  test('time going backwards suggests day +', () => {
+    const d = run(HEADER + "1902 oh1ab\n0715 g4abc\n");
+    expect(d).toEqual([expect.objectContaining({ line: 4, code: 'time-backwards' })]);
+    expect(codes(HEADER + "1902 oh1ab\nday +\n0715 g4abc\n")).toEqual([]);
+  });
+
+  test('dupe on same band, mode and date', () => {
+    const d = run(HEADER + "1826 sm1abc\n30 sm1abc\n");
+    expect(d).toEqual([expect.objectContaining({ line: 4, code: 'dupe', message: expect.stringContaining('line 4') })]);
+    expect(codes(HEADER + "1826 sm1abc\n40m\n30 sm1abc\n")).toEqual([]);
+  });
+
+  test('frequency outside the band is reported once', () => {
+    const d = run("mycall oh2cme\ndate 2026-12-01\n40m cw\n14.044\n1826 sm1abc\n27 la1zyz\n");
+    expect(d.filter(x => x.code === 'freq-band')).toEqual([expect.objectContaining({ line: 4 })]);
+  });
+
+  test('own callsign as the worked call', () => {
+    expect(codes(HEADER + "1826 oh2cme\n")).toEqual(['own-call']);
+  });
+
+  test('future date', () => {
+    expect(codes("mycall oh2cme\ndate 2027-01-01\n20m cw\n1826 sm1abc\n")).toEqual(['future-date']);
+  });
+});

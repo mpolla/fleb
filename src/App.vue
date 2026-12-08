@@ -13,7 +13,9 @@
         <!--        <input type="submit" @click="esikatsele" value="Preview ADIF" />-->
         <input type="submit" @click="latailetxt" value="⭳ TXT" title="Download text file." />
         <!--        <input type="submit" @click="latailecsv" value="⭳ CSV" title="Export to CSV format." />-->
-        <input type="submit" @click="lataileadif" value="⭳ ADIF" title="Export to ADIF format." />
+        <input type="submit" @click="lataileadif" :value="logErrorCount ? `⭳ ADIF (${logErrorCount} ✖)` : '⭳ ADIF'"
+               :class="{ 'has-log-errors': logErrorCount > 0 }"
+               :title="logErrorCount ? `Export to ADIF format. The log has ${logErrorCount} error(s); see the bar below the editor.` : 'Export to ADIF format.'" />
         <input type="submit" @click="show.menu = !show.menu" value="⚙ Settings" title="Display settings." />
         <input type="submit" @mousedown.prevent @click="show.help = !show.help" value="? Syntax" title="FLE syntax help (Ctrl+/)" />
 
@@ -163,6 +165,7 @@ export default {
       count: 0,
       zoom: 2,
       kdata: [],
+      logErrorCount: 0,
       qthgrid: null,
 
 
@@ -275,6 +278,9 @@ export default {
 </script>
 
 <style>
+.toolbar input.has-log-errors {
+  color: #c62828;
+}
 
 input[type=submit]  {
   height: 1.4rem;

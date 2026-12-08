@@ -1,17 +1,37 @@
 <template>
 
-  <textarea ref="noutti" id="notes" class="string-example hwt-input hwt-content" v-model="nootit" spellcheck="false" @keydown.enter="processEnterRealtime" @keydown="kbdShortcut">
+  <textarea ref="noutti" id="notes" class="string-example hwt-input hwt-content" v-model="nootit" spellcheck="false"
+            @keydown.enter="processEnterRealtime" @keydown="kbdShortcut"
+            @input="onTyping" @keyup="trackCursor" @click="trackCursor" @focus="trackCursor" @blur="cursorLine = -1">
   </textarea>
 
-  <Transition>
-  <div v-if="errorMsg != null" class="error">{{errorMsg}}</div>
-  </Transition>
+  <!-- Always rendered with a fixed height so the layout never jumps while typing. -->
+  <div class="diag-strip" :class="stripClass" @mousedown.prevent>
+    <button type="button" class="diag-summary" :disabled="visibleDiagnostics.length === 0"
+            :aria-expanded="expanded" @click="expanded = !expanded">
+      <span class="diag-counts">{{ summary }}</span>
+      <span v-if="visibleDiagnostics.length" class="diag-first">{{ visibleDiagnostics[0].message }}</span>
+    </button>
+    <ul v-if="expanded && visibleDiagnostics.length" class="diag-list">
+      <li v-for="(d, i) in visibleDiagnostics" :key="i" :class="'diag-' + d.severity" @click="gotoLine(d.line)">
+        <span class="diag-icon">{{ d.severity === 'error' ? '✖' : '⚠' }}</span>
+        <span class="diag-line">line {{ d.line + 1 }}</span>
+        {{ d.message }}
+      </li>
+    </ul>
+  </div>
 
 </template>
 
 <script>
 
-import { makeJsonArray, callRegex } from "../fleb";
+import { parseLog, callRegex } from "../fleb";
+import { validateLog } from "../validate";
+import { setVisibleDiagnostics } from "../diagnostics";
+
+// Diagnostics on the line being typed stay hidden until the cursor leaves the
+// line or the operator pauses this long.
+const IDLE_MS = 2000;
 
 export default {
   props: ['realtimemode', 'interpolate'],
@@ -22,19 +42,61 @@ export default {
       //nootit: '',
       noottijson: '',
       myValue: '',
-      errorMsg: ''
+      diagnostics: [],
+      cursorLine: -1,
+      typingIdle: true,
+      expanded: false
+    }
+  },
+  computed: {
+    visibleDiagnostics() {
+      if (this.typingIdle) {
+        return this.diagnostics;
+      }
+      return this.diagnostics.filter(d => d.line !== this.cursorLine);
+    },
+    summary() {
+      const errors = this.visibleDiagnostics.filter(d => d.severity === 'error').length;
+      const warnings = this.visibleDiagnostics.length - errors;
+      if (errors === 0 && warnings === 0) {
+        const n = this.myValue.length;
+        return n === 0 ? 'No QSOs yet' : `${n} QSO${n === 1 ? '' : 's'} · no problems`;
+      }
+      const parts = [];
+      if (errors) parts.push(`✖ ${errors} error${errors === 1 ? '' : 's'}`);
+      if (warnings) parts.push(`⚠ ${warnings} warning${warnings === 1 ? '' : 's'}`);
+      return parts.join(' · ');
+    },
+    stripClass() {
+      if (this.visibleDiagnostics.some(d => d.severity === 'error')) return 'has-errors';
+      if (this.visibleDiagnostics.length) return 'has-warnings';
+      return 'is-clean';
     }
   },
   watch: {
     nootit: {
       handler(newNootit, oldNootit) {
         this.$parent.qthgrid = this.parseqthgrid(newNootit);
-        this.myValue = makeJsonArray(newNootit, this.$props.interpolate);
-        this.errorMsg = this.validate(newNootit, this.myValue);
+        const parsed = parseLog(newNootit, this.$props.interpolate);
+        this.myValue = parsed.qsos;
+        this.diagnostics = validateLog(parsed);
         this.$parent.kdata = this.myValue;
+        this.$parent.logErrorCount = this.diagnostics.filter(d => d.severity === 'error').length;
+      },
+      immediate: true
+    },
+    visibleDiagnostics: {
+      handler(v) {
+        setVisibleDiagnostics(v);
+        if (v.length === 0) {
+          this.expanded = false;
+        }
       },
       immediate: true
     }
+  },
+  beforeUnmount() {
+    clearTimeout(this.idleTimer);
   },
 
   methods: {
@@ -48,33 +110,36 @@ export default {
     },
 
 
-    validate (newNootit, data) {
-
-      // Validate text
-      if (!/date/.test(newNootit)) {
-        return "Please insert date as 'date yyyy-mm-dd'";
-      }
-      if (!/mycall ./.test(newNootit)) {
-        return "Please add your own radio call sign as 'mycall xx1yyy";
-      }
-
-
-      // Validate data JSON
-
-      // if (data.find(it => it.station_callsign === "???" || it.station_callsign === null)) {
-      //   return "MYCALL MISSING";
-      // }
-
-      if (data.find(it => it.band === null)) {
-        return "Please insert band, e.g. '10m' or '20m'";
-      }
-
-      if (data.find(it => it.mode === null)) {
-        return "Please insert operating mode, e.g. 'ssb' or 'cw'";
-      }
-
-      return null;
+    onTyping() {
+      this.typingIdle = false;
+      this.trackCursor();
+      clearTimeout(this.idleTimer);
+      this.idleTimer = setTimeout(() => { this.typingIdle = true; }, IDLE_MS);
     },
+
+    trackCursor() {
+      const el = this.$refs.noutti;
+      const before = el.value.substring(0, el.selectionStart);
+      this.cursorLine = before.split("\n").length - 1;
+    },
+
+    gotoLine(line) {
+      const el = this.$refs.noutti;
+      const lines = el.value.split("\n");
+      let pos = 0;
+      for (let i = 0; i < line && i < lines.length; i++) {
+        pos += lines[i].length + 1;
+      }
+      const end = pos + (lines[line] || '').length;
+      this.expanded = false;
+      el.focus();
+      el.setSelectionRange(end, end);
+      const cs = getComputedStyle(el);
+      const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+      el.scrollTop = Math.max(0, line * lh - el.clientHeight / 2);
+      this.trackCursor();
+    },
+
     processEnterRealtime() {
 
       if (this.$props.realtimemode === false) {
@@ -146,17 +211,65 @@ export default {
 
 <style>
 
-.error {
-  background-color: pink;
-  text-align: center;
-  height: 2rem;
-  font-size: 80%;
+.diag-strip {
+  position: relative;
+  box-sizing: border-box;
+  width: calc(26rem + 2px); /* textarea width + its border */
+  max-width: 100%;
+  height: 1.8rem;
   font-family: sans-serif;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-content: center;
+  font-size: 80%;
+  border: 1px solid #ccc;
+  border-top: none;
+  background: #f7f7f7;
+  color: #666;
 }
+.diag-strip.has-errors { background: #fdecec; color: #8a1c1c; }
+.diag-strip.has-warnings { background: #fff6dc; color: #7a5600; }
+
+.diag-summary {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  gap: 0.6em;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.5em;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.diag-summary:disabled { cursor: default; }
+.diag-counts { font-weight: bold; flex: none; }
+.diag-first { overflow: hidden; text-overflow: ellipsis; }
+
+/* Opens upward over the textarea so nothing below it moves. */
+.diag-list {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  max-height: 12rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: white;
+  border: 1px solid #ccc;
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.15);
+  z-index: 10;
+}
+.diag-list li {
+  padding: 0.3em 0.5em;
+  cursor: pointer;
+  color: #333;
+}
+.diag-list li:hover { background: #eef3ff; }
+.diag-list .diag-icon { display: inline-block; width: 1.2em; }
+.diag-list .diag-error .diag-icon { color: #c62828; }
+.diag-list .diag-warning .diag-icon { color: #b57d00; }
+.diag-line { color: #888; margin-right: 0.4em; }
 
 #notes {
   width: 26rem;
@@ -177,7 +290,10 @@ export default {
     max-width: 100%;
     min-width: 100%;
   }
+  .diag-strip {
+    width: 100%;
+  }
 
 }
 
-</style>
+</style>

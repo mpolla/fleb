@@ -875,9 +875,47 @@ function fixSerials(qsos) {
 }
 
 export function makeJsonArray(notestuff, interpolate = true, consecutiveserials = false) {
+    return parseLog(notestuff, interpolate, consecutiveserials).qsos;
+}
+
+/** Per-QSO context that validate.ts needs but that must not end up in ADIF. */
+export interface QsoMeta {
+    line: number;          // 0-based source line index
+    date: string | null;   // DATE in effect when the QSO was logged
+    timeSeen: boolean;     // whether any explicit time appeared at or before this QSO
+}
+
+export interface DateLine {
+    line: number;
+    value: string;
+    valid: boolean;
+}
+
+export interface ParsedLog {
+    qsos: any[];
+    meta: QsoMeta[];
+    dateLines: DateLine[];
+}
+
+const isRealDate = (s: string) => {
+    if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s)) {
+        return false;
+    }
+    const d = new Date(s + "T00:00:00Z");
+    return !isNaN(d.getTime()) && d.toISOString().substring(0, 10) === s;
+}
+
+/**
+ * Same pipeline as makeJsonArray, but also returns source line numbers and
+ * other context for each QSO so the editor can point at the offending line.
+ */
+export function parseLog(notestuff, interpolate = true, consecutiveserials = false): ParsedLog {
 
     resetData();
     let jsonarray = [];
+    let meta: QsoMeta[] = [];
+    let dateLines: DateLine[] = [];
+    let timeSeen = false;
     let notesWithoutComments = notestuff.replaceAll("\{.*\}", "");
     let lines = notesWithoutComments.split("\n");
 
@@ -918,6 +956,10 @@ export function makeJsonArray(notestuff, interpolate = true, consecutiveserials 
         }
 
         if (line.match(/date [0-9]{4}/)) {
+            let dv = line.match(/date (\S+)/);
+            let value = dv != null ? dv[1] : "";
+            let valid = isRealDate(value);
+            dateLines.push({ line: i, value, valid });
             handleDate(line);
             continue;
         }
@@ -976,16 +1018,22 @@ export function makeJsonArray(notestuff, interpolate = true, consecutiveserials 
         )
         {
             handleTime(line);
+            if (/^ *[0-9]+ *$/.test(line)) {
+                timeSeen = true;
+            }
         }
 
         let qsoline = addQso(line);
         if (qsoline != null) {
+            timeSeen = timeSeen || qsoline.qsotimeknown;
             jsonarray.push(qsoline);
+            meta.push({ line: i, date: DATE, timeSeen });
         }
     }
 
     let interpolated = interpolate ? interpolateTimes(jsonarray) : fillTimes(jsonarray);
-    return consecutiveserials ? fixSerials(interpolated) : interpolated;
+    let qsos = consecutiveserials ? fixSerials(interpolated) : interpolated;
+    return { qsos, meta, dateLines };
 }
 
 const handleMywwff = (line) => {

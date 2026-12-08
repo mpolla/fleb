@@ -13,9 +13,14 @@ export interface HighlightRule {
 
 export interface HighlightConfig {
     highlight: HighlightRule[];
+    // Extra ranges computed outside the regex rules (e.g. diagnostics). They
+    // are added last so that, per removeStaggeredRanges, a whole-line range
+    // wins over a token starting at the same offset, and token marks nest
+    // inside it.
+    extraRanges?: (text: string) => Range[];
 }
 
-interface Range {
+export interface Range {
     start: number;
     stop: number;
     className?: string;
@@ -155,6 +160,7 @@ export function highlightWithinTextarea(
     config: HighlightConfig,
 ): HighlighterHandle {
     const rules = config.highlight;
+    const extraRanges = config.extraRanges ?? (() => []);
 
     el.classList.add('hwt-input', 'hwt-content');
 
@@ -176,7 +182,7 @@ export function highlightWithinTextarea(
     container.appendChild(el);
 
     const render = () => {
-        const ranges = removeStaggeredRanges(getRanges(el.value, rules));
+        const ranges = removeStaggeredRanges([...getRanges(el.value, rules), ...extraRanges(el.value)]);
         highlights.innerHTML = buildHighlightHtml(el.value, getBoundaries(ranges));
     };
 
