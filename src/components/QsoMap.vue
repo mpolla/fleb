@@ -2,7 +2,7 @@
 
   <div class="leaflet-container flebmap">
     <!--    <l-map ref="map" :zoom="methodZoom()" :center="methodCenter()" :options="{scrollWheelZoom: false, dragging: false, zoomAnimation: true}">-->
-    <l-map ref="map" :zoom="1" :center="[35, 0]" :options="{scrollWheelZoom: false, dragging: false, zoomAnimation: true, maxZoom: 8}" @ready="onMapReady">
+    <l-map ref="map" :zoom="1" :center="[35, 0]" :options="{scrollWheelZoom: false, dragging: false, zoomAnimation: true, maxZoom: 8}" @ready="onMapReady(); $nextTick(fitToQsos)">
 
       <l-tile-layer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -86,22 +86,43 @@ export default {
   watch: {
 
     /** Fit map to own QTH and DX grid locations. */
-    qsoData: function (val) {
-      this.$nextTick(() => {
-        if (val !== null) {
-          let coords = val.map(it => this.mapCoordinates(it))
-          if (this.qthgrid !== null) {
-            coords.push(this.gridtokood(this.qthgrid));
-          }
-          if (coords.length > 0 && coords[0] !== null) {
-            this.$refs.map.leafletObject.fitBounds(coords, {padding: [15, 15]});
-          }
-        }
-      })
+    qsoData: function () {
+      this.$nextTick(() => this.fitToQsos());
     }
   },
 
+  // The panel layout (App.vue) resizes the map when panels are shown, hidden
+  // or focused. Leaflet caches its size, so tell it and re-fit, or tiles stay
+  // grey and markers land in the wrong place.
+  mounted() {
+    this.resizeObserver = new ResizeObserver(() => {
+      const lmap = this.$refs.map?.leafletObject;
+      if (lmap) {
+        lmap.invalidateSize();
+        this.fitToQsos();
+      }
+    });
+    this.resizeObserver.observe(this.$el);
+  },
+  beforeUnmount() {
+    this.resizeObserver?.disconnect();
+  },
+
   methods: {
+    fitToQsos() {
+      const val = this.qsoData;
+      const lmap = this.$refs.map?.leafletObject;
+      if (val === null || !lmap) {
+        return;
+      }
+      let coords = val.map(it => this.mapCoordinates(it))
+      if (this.qthgrid !== null) {
+        coords.push(this.gridtokood(this.qthgrid));
+      }
+      if (coords.length > 0 && coords[0] !== null) {
+        lmap.fitBounds(coords, {padding: [15, 15]});
+      }
+    },
     findDxcc,
     iconUrl() {
       return Pin;
@@ -139,8 +160,8 @@ export default {
 
 .flebmap {
   height: 400px;
-  min-height: 400px;
-  min-width: 400px;
+  min-height: 300px;
+  min-width: 300px;
   box-sizing: border-box;
   width: 100%;
   margin-top: -4px;

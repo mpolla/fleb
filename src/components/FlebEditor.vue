@@ -214,8 +214,7 @@ export default {
 .diag-strip {
   position: relative;
   box-sizing: border-box;
-  width: calc(26rem + 2px); /* textarea width + its border */
-  max-width: 100%;
+  width: 100%;
   height: 1.8rem;
   font-family: sans-serif;
   font-size: 80%;
@@ -272,7 +271,9 @@ export default {
 .diag-line { color: #888; margin-right: 0.4em; }
 
 #notes {
-  width: 26rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 20rem;
   height: 31rem;
   color: rgba(0, 0, 0, 0.3);
   font-family: monospace;

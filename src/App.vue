@@ -1,6 +1,6 @@
 <template>
 
-  <div class="grid-container">
+  <div class="grid-container" :class="viewClass">
 
     <div class="grid-item header">
       <h1 title="Fast Log Entry in-Browser">FLEB</h1>
@@ -18,6 +18,14 @@
                :title="logErrorCount ? `Export to ADIF format. The log has ${logErrorCount} error(s); see the bar below the editor.` : 'Export to ADIF format.'" />
         <input type="submit" @click="show.menu = !show.menu" value="⚙ Settings" title="Display settings." />
         <input type="submit" @mousedown.prevent @click="show.help = !show.help" value="? Syntax" title="FLE syntax help (Ctrl+/)" />
+
+        <span class="view-toggles" role="group" aria-label="Visible panels">
+          <button v-for="(p, i) in panels" :key="p.id" type="button" @mousedown.prevent
+                  :aria-pressed="view[p.id]" :class="{ on: view[p.id] }"
+                  :disabled="view[p.id] && visibleCount === 1"
+                  :title="`Show or hide the ${p.name} (Alt+${i + 1} shows only the ${p.name})`"
+                  @click="togglePanel(p.id)">{{ p.icon }} {{ p.label }}</button>
+        </span>
 
       </div>
 
@@ -40,8 +48,6 @@
             </fieldset>
 
 
-            <label>Show QSO list<input v-model="show.list" type="checkbox" /></label>
-            <label>Show map<input v-model="show.map" type="checkbox" /></label>
             <label>Show statistics<input v-model="show.statistics" type="checkbox" /></label>
 
             <fieldset>
@@ -93,17 +99,33 @@
 
     </div>
 
-    <div class="grid-item">
+    <!-- The editor stays mounted when hidden (v-show): it parses the log that
+         feeds every other panel, and the exports read #notes from the DOM. -->
+    <div class="grid-item panel panel-log" v-show="view.log">
+      <button type="button" class="panel-focus" @mousedown.prevent @click="focusPanel('log')"
+              :title="focusTitle('log')" :aria-label="focusTitle('log')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="isFocused('log') ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN"/></svg>
+      </button>
       <FlebEditor :realtimemode="realtimemode" :interpolate="interpolate"/>
-      <QsoMap v-if="show.map" :qsoData="kdata" :qthgrid="qthgrid"/>
     </div>
 
-
-    <div class="grid-item">
+    <div class="grid-item panel panel-list" v-if="view.list">
+      <button type="button" class="panel-focus" @mousedown.prevent @click="focusPanel('list')"
+              :title="focusTitle('list')" :aria-label="focusTitle('list')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="isFocused('list') ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN"/></svg>
+      </button>
       <div class="sidebar">
         <QsoStatistics :qsoData="kdata" v-if="show.statistics"/>
-        <QsoTable v-if="show.list" :show="show" :qsolist="kdata"/>
+        <QsoTable :show="show" :qsolist="kdata"/>
       </div>
+    </div>
+
+    <div class="grid-item panel panel-map" v-if="view.map">
+      <button type="button" class="panel-focus" @mousedown.prevent @click="focusPanel('map')"
+              :title="focusTitle('map')" :aria-label="focusTitle('map')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="isFocused('map') ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN"/></svg>
+      </button>
+      <QsoMap :qsoData="kdata" :qthgrid="qthgrid"/>
     </div>
 
     <SyntaxHelp :open="show.help" @close="show.help = false"/>
@@ -128,6 +150,26 @@ import QsoMap from "./components/QsoMap.vue";
 import SyntaxHelp from "./components/SyntaxHelp.vue";
 
 const HELP_KEY = 'fleb.syntaxHelp';
+const VIEW_KEY = 'fleb.view';
+const PANEL_IDS = ['log', 'list', 'map'];
+
+// Material Design "fullscreen" / "fullscreen_exit" (Apache-2.0): the corner
+// brackets YouTube and most video players use, so maximize/restore reads at a glance.
+const ICON_FULLSCREEN = 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z';
+const ICON_EXIT_FULLSCREEN = 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z';
+
+// Saved panel visibility, or a default that suits the screen: on a phone the
+// map under the editor is mostly wasted space while the keyboard is up.
+function initialView() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY));
+    if (saved && PANEL_IDS.some(id => saved[id] === true)) {
+      return { log: !!saved.log, list: !!saved.list, map: !!saved.map };
+    }
+  } catch (e) { /* storage unavailable or corrupt: fall through */ }
+  const narrow = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+  return { log: true, list: true, map: !narrow };
+}
 
 
 import { findDxcc  } from "@ham-core/fast-dxcc";
@@ -176,11 +218,19 @@ export default {
 
 
 
+      panels: [
+        { id: 'log', icon: '✎', label: 'Log', name: 'log editor' },
+        { id: 'list', icon: '☰', label: 'List', name: 'QSO list' },
+        { id: 'map', icon: '◎', label: 'Map', name: 'map' },
+      ],
+      ICON_FULLSCREEN,
+      ICON_EXIT_FULLSCREEN,
+      view: initialView(),
+      // The combination to go back to when leaving a focused (single) panel.
+      viewBeforeFocus: null,
       show: {
-        list: true,
         statistics: true,
         export: true,
-        map: true,
         menu: false,
         help: localStorage.getItem(HELP_KEY) === '1',
         // col_call: false,
@@ -216,8 +266,31 @@ export default {
 
 
 
+  computed: {
+    visibleCount() {
+      return PANEL_IDS.filter(id => this.view[id]).length;
+    },
+    viewClass() {
+      return 'view-' + PANEL_IDS.filter(id => this.view[id]).join('-');
+    }
+  },
   watch: {
     kdata(uusi, vanha) {},
+    // Bringing the log back means the operator wants to type: put the cursor
+    // there, since hiding the textarea (v-show) took focus away from it.
+    'view.log'(shown, wasShown) {
+      if (shown && !wasShown) {
+        this.$nextTick(() => document.getElementById('notes')?.focus());
+      }
+    },
+    view: {
+      handler(v) {
+        try {
+          localStorage.setItem(VIEW_KEY, JSON.stringify(v));
+        } catch (e) { /* per-viewer convenience only */ }
+      },
+      deep: true
+    },
     'show.help'(open) {
       localStorage.setItem(HELP_KEY, open ? '1' : '0');
     }
@@ -235,11 +308,51 @@ export default {
     // Ctrl+/ toggles the syntax help, Esc closes it. Focus is left alone so
     // the operator can keep typing in the log while the panel is open.
     helpShortcut(e) {
+      // Alt+1/2/3 focus Log/List/Map (again to restore), Alt+0 shows all.
+      // e.code, not e.key: Alt+digit produces other characters on some layouts.
+      if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[0-3]$/.test(e.code)) {
+        e.preventDefault();
+        const n = +e.code.slice(5);
+        if (n === 0) {
+          this.view = { log: true, list: true, map: true };
+          this.viewBeforeFocus = null;
+        } else {
+          this.focusPanel(PANEL_IDS[n - 1]);
+        }
+        return;
+      }
       if (e.ctrlKey && e.key === '/') {
         e.preventDefault();
         this.show.help = !this.show.help;
       } else if (e.key === 'Escape' && this.show.help) {
         this.show.help = false;
+      }
+    },
+    togglePanel(id) {
+      if (this.view[id] && this.visibleCount === 1) {
+        return; // never leave the screen empty
+      }
+      this.view[id] = !this.view[id];
+      this.viewBeforeFocus = null;
+    },
+    isFocused(id) {
+      return this.view[id] && this.visibleCount === 1;
+    },
+    focusTitle(id) {
+      const i = PANEL_IDS.indexOf(id) + 1;
+      return this.isFocused(id)
+        ? `Restore the other panels (Alt+${i})`
+        : `Show only this panel (Alt+${i})`;
+    },
+    focusPanel(id) {
+      if (this.isFocused(id)) {
+        // Back to what was showing before; if focus came from a fresh load,
+        // there is nothing to go back to, so show everything.
+        this.view = this.viewBeforeFocus ?? { log: true, list: true, map: true };
+        this.viewBeforeFocus = null;
+      } else {
+        this.viewBeforeFocus = { ...this.view };
+        this.view = { log: false, list: false, map: false, [id]: true };
       }
     },
     nollaile() {

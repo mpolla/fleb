@@ -164,25 +164,116 @@ input {
 }
 
 
+/* ---- Panel layout ------------------------------------------------------
+   The visible panels (Log, List, Map) are chosen in App.vue, which puts a
+   class like .view-log-map on the container. Each view class only picks the
+   grid areas and columns; panel order is always Log, List, Map. */
+
 .grid-container {
+    --panel-h: 31rem;                       /* height of editor/map side by side */
+    --solo-h: calc(100dvh - 12rem);         /* height when a panel is alone */
     display: grid;
-    grid-template-columns: auto auto;
+    /* #app is a centring flexbox; without an explicit width the grid would
+       shrink to its content and the page would change width on every toggle. */
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1400px;
+    gap: 0 .6rem;
     padding: 1rem;
     border: 1px solid #ccc;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "header" "log" "list" "map" "footer";
 }
 .grid-item {
     padding: .1rem 0;
+    min-width: 0;
 }
-
-.grid-item.header {
-    grid-column: span 2;
-}
-
+.grid-item.header { grid-area: header; }
 .grid-item.footer {
-    grid-column: span 2;
+    grid-area: footer;
     font-size: 80%;
     text-align: center;
 }
+.panel-log { grid-area: log; }
+.panel-list { grid-area: list; }
+.panel-map { grid-area: map; }
+
+@media only screen and (min-width: 901px) {
+    /* The editor column is capped: lines are short, extra width is wasted. */
+    .view-log-list-map {
+        grid-template-columns: minmax(20rem, 32rem) minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr auto;
+        grid-template-areas: "header header" "log list" "log map" "footer footer";
+    }
+    .view-log-list { grid-template-columns: minmax(20rem, 32rem) minmax(0, 1fr); grid-template-areas: "header header" "log list" "footer footer"; }
+    .view-log-map  { grid-template-columns: minmax(20rem, 32rem) minmax(0, 1fr); grid-template-areas: "header header" "log map" "footer footer"; }
+    .view-list-map { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);       grid-template-areas: "header header" "list map" "footer footer"; }
+    .view-log-list-map .panel-map { margin-top: .6rem; }
+}
+
+/* A panel with the screen to itself fills the viewport height. */
+.view-log #notes { height: var(--solo-h); }
+.view-map .flebmap { height: var(--solo-h); }
+.view-log-map .flebmap,
+.view-list-map .flebmap { height: var(--panel-h); }
+
+.panel { position: relative; }
+
+/* Focus (maximize/restore) button: corner of each panel, quiet until hovered. */
+.panel-focus {
+    position: absolute;
+    top: .2rem;
+    right: .2rem;
+    z-index: 500;                           /* above Leaflet panes (400) */
+    width: 1.6rem;
+    height: 1.6rem;
+    padding: 0;
+    color: #555;
+    background: rgba(255, 255, 255, .85);
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    cursor: pointer;
+    opacity: .75;
+}
+.panel-focus:hover, .panel-focus:focus-visible { opacity: 1; }
+.panel-focus svg {
+    display: block;
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: auto;
+    fill: currentColor;
+}
+
+/* Toolbar toggle group for panel visibility. */
+.view-toggles {
+    display: inline-flex;
+    margin-left: .6rem;
+    vertical-align: top;
+}
+.view-toggles button {
+    height: 1.4rem;
+    padding: 0 .55rem;
+    font-family: system-ui, sans-serif;
+    font-size: 80%;
+    color: #555;
+    background: #f3f3f3;
+    border: 1px solid #aaa;
+    margin-left: -1px;
+    cursor: pointer;
+}
+.view-toggles button:first-child { border-radius: 3px 0 0 3px; margin-left: 0; }
+.view-toggles button:last-child { border-radius: 0 3px 3px 0; }
+.view-toggles button.on {
+    color: #0a246a;
+    background: #dce8f7;
+    border-color: #7a9cc6;
+    position: relative;                     /* pressed border sits on top */
+}
+.view-toggles button:disabled { cursor: default; }
+
+/* The list fills its panel instead of its old fixed 25rem. */
+.panel-list table.qsotable,
+.panel-list table.flebstats { width: 100%; }
 
 .menuicon {
     padding: .2rem;
@@ -233,6 +324,8 @@ label {
 
 @media only screen and (max-width: 600px) {
 
+    .view-toggles { margin-left: 0; margin-top: .3rem; }
+
     body {
         margin: 0;
         padding: 0px;
@@ -258,8 +351,6 @@ label {
     }
 
     .grid-container {
-        display: grid;
-        grid-template-columns: auto;
         border: none;
         padding: 0;
         margin: 6px;
@@ -276,15 +367,6 @@ label {
     }
 
 
-    .grid-item.header {
-        grid-column: span 1;
-    }
-
-    .grid-item.footer {
-        grid-column: span 1;
-        font-size: 80%;
-        text-align: center;
-    }
 
 
     .sidebar {
