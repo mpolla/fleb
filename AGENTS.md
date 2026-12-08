@@ -33,7 +33,8 @@ A small standalone module: a `dxccFlags: Record<number, string>` table mapping A
 
 ### 3. The Vue 3 app (`src/index.ts`, `src/App.vue`, `src/components/`)
 - `index.ts` is the entry point. It mounts the Vue app and ALSO attaches `highlight-within-textarea` to `#notes` with a long list of regex/className pairs that colorize tokens live as the user types. These regexes are deliberately separate from the parser regexes in `fleb.ts` — they exist for visual feedback only and can drift from the parser's behaviour. When changing parser tokenization, update both.
-- `App.vue` holds top-level state: the parsed QSO array `kdata`, the QTH grid, display toggles, and real-time/interpolation flags. It composes `FlebEditor`, `QsoTable`, `QsoStatistics`, `QsoMap`.
+- `App.vue` holds top-level state: the parsed QSO array `kdata`, the QTH grid, display toggles, and real-time/interpolation flags. It composes `FlebEditor`, `QsoTable`, `QsoStatistics`, `QsoMap`, `SyntaxHelp`.
+- `SyntaxHelp.vue` is a hand-written FLE cheat sheet in a non-modal side drawer (toolbar `? Syntax`, Ctrl+/, Esc; open state in `localStorage`). It never takes focus from the textarea. It reuses the `mark.fleb-*` highlight classes from `style.css`. It is the third place to update when the parser syntax changes, after `fleb.ts` and the highlighter regexes.
 - `FlebEditor.vue` owns the `<textarea>` and re-runs `makeJsonArray` on every change, pushing the result up to `App.vue` via `$parent`. It also implements real-time mode (auto-prepend `hhmm` on Enter when the line has a callsign) and the F1/F2 keyboard shortcuts to insert date/time.
 - jQuery is provided globally via `webpack.ProvidePlugin` because `highlight-within-textarea` requires it.
 

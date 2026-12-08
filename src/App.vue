@@ -15,6 +15,7 @@
         <!--        <input type="submit" @click="latailecsv" value="⭳ CSV" title="Export to CSV format." />-->
         <input type="submit" @click="lataileadif" value="⭳ ADIF" title="Export to ADIF format." />
         <input type="submit" @click="show.menu = !show.menu" value="⚙ Settings" title="Display settings." />
+        <input type="submit" @mousedown.prevent @click="show.help = !show.help" value="? Syntax" title="FLE syntax help (Ctrl+/)" />
 
       </div>
 
@@ -103,6 +104,8 @@
       </div>
     </div>
 
+    <SyntaxHelp :open="show.help" @close="show.help = false"/>
+
     <div class="grid-item footer">
       <a href="https://github.com/mpolla/fleb/">Project on GitHub</a>
     </div>
@@ -120,12 +123,15 @@ import QsoTable from "./components/QsoTable.vue";
 import {notes} from "./fields";
 import QsoStatistics from "./components/QsoStatistics.vue";
 import QsoMap from "./components/QsoMap.vue";
+import SyntaxHelp from "./components/SyntaxHelp.vue";
+
+const HELP_KEY = 'fleb.syntaxHelp';
 
 
 import { findDxcc  } from "@ham-core/fast-dxcc";
 
 export default {
-  components: {QsoStatistics, FlebEditor, QsoTable, QsoMap},
+  components: {QsoStatistics, FlebEditor, QsoTable, QsoMap, SyntaxHelp},
   data() {
     return {
 
@@ -173,6 +179,7 @@ export default {
         export: true,
         map: true,
         menu: false,
+        help: localStorage.getItem(HELP_KEY) === '1',
         // col_call: false,
         // col_rst: false,
         // col_wwff: false,
@@ -207,13 +214,31 @@ export default {
 
 
   watch: {
-    kdata(uusi, vanha) {}
+    kdata(uusi, vanha) {},
+    'show.help'(open) {
+      localStorage.setItem(HELP_KEY, open ? '1' : '0');
+    }
   },
   created() {
     window.addEventListener('beforeunload', this.beforeWindowUnload)
+    window.addEventListener('keydown', this.helpShortcut)
+  },
+  unmounted() {
+    window.removeEventListener('beforeunload', this.beforeWindowUnload)
+    window.removeEventListener('keydown', this.helpShortcut)
   },
 
   methods: {
+    // Ctrl+/ toggles the syntax help, Esc closes it. Focus is left alone so
+    // the operator can keep typing in the log while the panel is open.
+    helpShortcut(e) {
+      if (e.ctrlKey && e.key === '/') {
+        e.preventDefault();
+        this.show.help = !this.show.help;
+      } else if (e.key === 'Escape' && this.show.help) {
+        this.show.help = false;
+      }
+    },
     nollaile() {
       notesReset();
     },
