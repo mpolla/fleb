@@ -59,7 +59,8 @@ const regexDigiRst = /(?<=[a-zA-Z0-9]{1,3}[0-9][a-zA-Z0-9]{0,3}[a-zA-Z](\/(P|M|M
 
 
 const regexQsocomment = /(?<=\s*)<.*>(?=\s)/gim;
-const regexQslmsg = /(?<=\s*)\[.*\](?=\s)/gim;
+// Mirrors parseQsoQslMsg in fleb.ts: greedy span from the first { to the last }.
+const regexQslmsg = /\{.*\}/gm;
 
 const regexSerial = /(?<=\s*)[,\.][0-9]+(?=\s)/gim;
 
@@ -70,14 +71,6 @@ const notesEl = document.getElementById('notes') as HTMLTextAreaElement | null;
 if (notesEl) highlightWithinTextarea(notesEl, {
 
     highlight: [
-        {
-            highlight: /^\{.*\}/gm,
-            className: 'fleb-commentline'
-        },
-        {
-            highlight: /\{.*\}/gm,
-            className: 'fleb-commentsegment'
-        },
         {
           highlight: highlightRegexCommentline,
           className: 'fleb-commentline'
