@@ -48,8 +48,6 @@
             </fieldset>
 
 
-            <label>Show statistics<input v-model="show.statistics" type="checkbox" /></label>
-
             <fieldset>
               <legend>Show columns</legend>
 
@@ -115,7 +113,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="isFocused('list') ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN"/></svg>
       </button>
       <div class="sidebar">
-        <QsoStatistics :qsoData="kdata" v-if="show.statistics"/>
+        <QsoStatistics :qsoData="kdata"/>
         <QsoTable :show="show" :qsolist="kdata"/>
       </div>
     </div>
@@ -234,7 +232,6 @@ export default {
       // Distraction-free phone layout; not persisted, a reload starts normal.
       immersive: false,
       show: {
-        statistics: true,
         export: true,
         menu: false,
         help: localStorage.getItem(HELP_KEY) === '1',
