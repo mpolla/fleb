@@ -1,6 +1,6 @@
 <template>
 
-  <div class="grid-container" :class="[viewClass, { immersive }]">
+  <div class="grid-container" :class="[viewClass, { immersive }]" :style="sizeVars">
 
     <div class="grid-item header">
       <h1 title="Fast Log Entry in-Browser">FLEB</h1>
@@ -105,6 +105,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="isFocused('log') ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN"/></svg>
       </button>
       <FlebEditor :realtimemode="realtimemode" :interpolate="interpolate"/>
+      <ResizeHandle v-if="resizable" v-model="sizes.logH" label="Resize the log editor"
+                    :size="() => heightOf('#notes')" :limits="() => heightLimits(remPx(10))"
+                    @reset="sizes.logH = null"/>
+      <ResizeHandle v-if="resizable && wide" orientation="col" v-model="sizes.logW" label="Resize the log column"
+                    :size="logColumnWidth" :limits="logColumnLimits" @reset="sizes.logW = null"/>
     </div>
 
     <div class="grid-item panel panel-list" v-if="view.list">
@@ -112,10 +117,15 @@
               :title="focusTitle('list')" :aria-label="focusTitle('list')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="isFocused('list') ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN"/></svg>
       </button>
-      <div class="sidebar">
-        <QsoStatistics :qsoData="kdata"/>
-        <QsoTable :show="show" :qsolist="kdata"/>
+      <div class="sidebar" ref="sidebar">
+        <QsoStatistics :qsoData="kdata" :ref="observeStats"/>
+        <QsoTable v-if="!listCompact" :show="show" :qsolist="kdata"/>
+        <button v-else type="button" class="list-compact-hint" @mousedown.prevent @click="sizes.listH = null"
+                title="Show the QSO list again">QSO list hidden ({{ kdata.length }} QSOs) - drag down to show</button>
       </div>
+      <ResizeHandle v-if="resizable" v-model="sizes.listH" label="Resize the QSO list"
+                    :size="() => $refs.sidebar.offsetHeight" :limits="() => heightLimits(remPx(5))"
+                    @reset="sizes.listH = null"/>
     </div>
 
     <div class="grid-item panel panel-map" v-if="view.map">
@@ -124,6 +134,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="isFocused('map') ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN"/></svg>
       </button>
       <QsoMap :qsoData="kdata" :qthgrid="qthgrid"/>
+      <ResizeHandle v-if="resizable" v-model="sizes.mapH" label="Resize the map"
+                    :size="() => heightOf('.flebmap')" :limits="mapHeightLimits"
+                    @reset="sizes.mapH = null"/>
     </div>
 
     <SyntaxHelp :open="show.help" @close="show.help = false"/>
@@ -146,9 +159,16 @@ import {notes} from "./fields";
 import QsoStatistics from "./components/QsoStatistics.vue";
 import QsoMap from "./components/QsoMap.vue";
 import SyntaxHelp from "./components/SyntaxHelp.vue";
+import ResizeHandle from "./components/ResizeHandle.vue";
 
 const HELP_KEY = 'fleb.syntaxHelp';
 const VIEW_KEY = 'fleb.view';
+const SIZES_KEY = 'fleb.sizes';
+// The log column sits next to the others only on wide screens (style.css).
+const WIDE_QUERY = '(min-width: 901px)';
+// Below this, the list panel drops the QSO table and keeps only the summary:
+// the table header plus about three rows.
+const LIST_TABLE_MIN_REM = 5;
 // Phone-size screens: here the full-screen button means real full screen
 // (page UI hidden, browser full screen where supported), as on YouTube.
 const PHONE_QUERY = '(max-width: 600px)';
@@ -158,6 +178,22 @@ const PANEL_IDS = ['log', 'list', 'map'];
 // brackets YouTube and most video players use, so maximize/restore reads at a glance.
 const ICON_FULLSCREEN = 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z';
 const ICON_EXIT_FULLSCREEN = 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z';
+
+// User-set panel sizes in px; null means the CSS default.
+function initialSizes() {
+  const sizes = { logW: null, logH: null, listH: null, mapH: null };
+  try {
+    const saved = JSON.parse(localStorage.getItem(SIZES_KEY));
+    for (const k of Object.keys(sizes)) {
+      if (Number.isFinite(saved?.[k])) sizes[k] = saved[k];
+    }
+  } catch (e) { /* storage unavailable or corrupt: defaults */ }
+  return sizes;
+}
+
+function remPx(n) {
+  return n * parseFloat(getComputedStyle(document.documentElement).fontSize);
+}
 
 // Saved panel visibility, or a default that suits the screen: on a phone the
 // map under the editor is mostly wasted space while the keyboard is up.
@@ -176,7 +212,7 @@ function initialView() {
 import { findDxcc  } from "@ham-core/fast-dxcc";
 
 export default {
-  components: {QsoStatistics, FlebEditor, QsoTable, QsoMap, SyntaxHelp},
+  components: {QsoStatistics, FlebEditor, QsoTable, QsoMap, SyntaxHelp, ResizeHandle},
   data() {
     return {
 
@@ -231,6 +267,10 @@ export default {
       viewBeforeFocus: null,
       // Distraction-free phone layout; not persisted, a reload starts normal.
       immersive: false,
+      sizes: initialSizes(),
+      wide: !!window.matchMedia?.(WIDE_QUERY).matches,
+      // Rendered height of the list summary (QsoStatistics), for listCompact.
+      statsH: 0,
       show: {
         export: true,
         menu: false,
@@ -274,6 +314,32 @@ export default {
     },
     viewClass() {
       return 'view-' + PANEL_IDS.filter(id => this.view[id]).join('-');
+    },
+    // Sizes only apply while panels share the screen; a panel alone (or in
+    // the phone's immersive layout) fills it, as before.
+    resizable() {
+      return this.visibleCount > 1 && !this.immersive;
+    },
+    // Layout stays in CSS: the sizes are only handed over as variables.
+    sizeVars() {
+      if (!this.resizable) {
+        return {};
+      }
+      const { logW, logH, listH, mapH } = this.sizes;
+      const vars = {};
+      // The cap keeps the other column usable if the window narrows later.
+      if (logW != null) vars['--log-w'] = `minmax(20rem, min(${logW}px, calc(100% - 300px - .6rem)))`;
+      if (logH != null) vars['--log-h'] = `${logH}px`;
+      if (listH != null) vars['--list-h'] = `${listH}px`;
+      if (mapH != null) vars['--map-h'] = `${mapH}px`;
+      return vars;
+    },
+    // A list squeezed too small for a useful table shows only the summary.
+    // The panel height is the user's, not the content's, so hiding the table
+    // does not feed back into the measurement.
+    listCompact() {
+      return this.resizable && this.sizes.listH != null
+        && this.sizes.listH < this.statsH + remPx(LIST_TABLE_MIN_REM);
     }
   },
   watch: {
@@ -300,6 +366,14 @@ export default {
       },
       deep: true
     },
+    sizes: {
+      handler(v) {
+        try {
+          localStorage.setItem(SIZES_KEY, JSON.stringify(v));
+        } catch (e) { /* per-viewer convenience only */ }
+      },
+      deep: true
+    },
     'show.help'(open) {
       localStorage.setItem(HELP_KEY, open ? '1' : '0');
     }
@@ -308,14 +382,53 @@ export default {
     window.addEventListener('beforeunload', this.beforeWindowUnload)
     window.addEventListener('keydown', this.helpShortcut)
     document.addEventListener('fullscreenchange', this.onFullscreenChange)
+    this.wideQuery = window.matchMedia?.(WIDE_QUERY);
+    this.wideQuery?.addEventListener('change', this.onWideChange);
+    this.statsObserver = new ResizeObserver(entries => {
+      this.statsH = entries[0].target.offsetHeight;
+    });
   },
   unmounted() {
+    this.wideQuery?.removeEventListener('change', this.onWideChange);
+    this.statsObserver.disconnect();
     window.removeEventListener('beforeunload', this.beforeWindowUnload)
     window.removeEventListener('keydown', this.helpShortcut)
     document.removeEventListener('fullscreenchange', this.onFullscreenChange)
   },
 
   methods: {
+    remPx,
+    onWideChange(e) {
+      this.wide = e.matches;
+    },
+    // Function ref: the list panel (and the summary in it) mounts and
+    // unmounts with its toggle.
+    observeStats(comp) {
+      this.statsObserver?.disconnect();
+      if (comp?.$el instanceof Element) {
+        this.statsObserver.observe(comp.$el);
+      }
+    },
+    heightOf(selector) {
+      return this.$el.querySelector(selector)?.offsetHeight ?? 0;
+    },
+    heightLimits(min) {
+      return { min, max: Math.max(min, window.innerHeight - remPx(8)) };
+    },
+    // The map's minimum comes from its CSS (larger on desktop than on phones).
+    mapHeightLimits() {
+      const map = this.$el.querySelector('.flebmap');
+      const min = map ? parseFloat(getComputedStyle(map).minHeight) || 200 : 200;
+      return this.heightLimits(min);
+    },
+    logColumnWidth() {
+      return this.$el.querySelector('.panel-log')?.offsetWidth ?? 0;
+    },
+    logColumnLimits() {
+      const cs = getComputedStyle(this.$el);
+      const inner = this.$el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      return { min: remPx(20), max: inner - 300 - remPx(.6) };
+    },
     // Ctrl+/ toggles the syntax help, Esc closes it. Focus is left alone so
     // the operator can keep typing in the log while the panel is open.
     helpShortcut(e) {

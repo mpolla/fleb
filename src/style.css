@@ -201,12 +201,12 @@ input {
 @media only screen and (min-width: 901px) {
     /* The editor column is capped: lines are short, extra width is wasted. */
     .view-log-list-map {
-        grid-template-columns: minmax(20rem, 32rem) minmax(0, 1fr);
+        grid-template-columns: var(--log-w, minmax(20rem, 32rem)) minmax(0, 1fr);
         grid-template-rows: auto auto 1fr auto;
         grid-template-areas: "header header" "log list" "log map" "footer footer";
     }
-    .view-log-list { grid-template-columns: minmax(20rem, 32rem) minmax(0, 1fr); grid-template-areas: "header header" "log list" "footer footer"; }
-    .view-log-map  { grid-template-columns: minmax(20rem, 32rem) minmax(0, 1fr); grid-template-areas: "header header" "log map" "footer footer"; }
+    .view-log-list { grid-template-columns: var(--log-w, minmax(20rem, 32rem)) minmax(0, 1fr); grid-template-areas: "header header" "log list" "footer footer"; }
+    .view-log-map  { grid-template-columns: var(--log-w, minmax(20rem, 32rem)) minmax(0, 1fr); grid-template-areas: "header header" "log map" "footer footer"; }
     .view-list-map { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);       grid-template-areas: "header header" "list map" "footer footer"; }
     .view-log-list-map .panel-map { margin-top: .6rem; }
 }
@@ -215,7 +215,22 @@ input {
 .view-log #notes { height: var(--solo-h); }
 .view-map .flebmap { height: var(--solo-h); }
 .view-log-map .flebmap,
-.view-list-map .flebmap { height: var(--panel-h); }
+.view-list-map .flebmap { height: var(--map-h, var(--panel-h)); }
+
+/* User-set list height (resize handle): the panel scrolls inside. */
+.panel-list .sidebar {
+    height: var(--list-h, auto);
+    overflow-y: auto;
+}
+.list-compact-hint {
+    all: unset;
+    display: block;
+    padding: .3rem .4rem;
+    font: 80% sans-serif;
+    color: #888;
+    cursor: pointer;
+}
+.list-compact-hint:hover { color: #555; text-decoration: underline; }
 
 .panel { position: relative; }
 

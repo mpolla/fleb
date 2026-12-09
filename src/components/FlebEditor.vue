@@ -274,7 +274,8 @@ export default {
   box-sizing: border-box;
   width: 100%;
   min-width: 20rem;
-  height: 31rem;
+  height: var(--log-h, 31rem);
+  resize: none;                 /* sized by the panel's resize handle (App.vue) */
   color: rgba(0, 0, 0, 0.3);
   font-family: monospace;
   margin: 0;

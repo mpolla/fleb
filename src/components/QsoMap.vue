@@ -159,7 +159,7 @@ export default {
 <style>
 
 .flebmap {
-  height: 400px;
+  height: var(--map-h, 400px);
   min-height: 300px;
   min-width: 300px;
   box-sizing: border-box;
