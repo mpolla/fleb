@@ -292,12 +292,27 @@ html:has(.grid-container.immersive) body {
 .grid-container.immersive .header,
 .grid-container.immersive .footer { display: none; }
 .grid-container.immersive .grid-item { padding: 0; }
-.grid-container.immersive .panel-log { padding: 0 .3rem; }  /* clear rounded screen corners */
+/* Edge to edge: no border or focus ring on the textarea. The highlight layer
+   behind it (.hwt-highlights) must get the same border and padding, or the
+   colours drift off the text. The inset that keeps text clear of rounded
+   screen corners is padding inside both layers, not a margin around them. */
+.grid-container.immersive #notes,
+.grid-container.immersive .hwt-highlights {
+    border: none;
+    padding: 0 .4rem !important;            /* beats highlighter.ts inline iOS padding */
+}
+/* iOS Safari adds 3px inside every textarea; mirror it on the highlight layer
+   (what applyIOSFix in highlighter.ts does for the normal layout). */
+@supports (-webkit-touch-callout: none) {
+    .grid-container.immersive .hwt-highlights { padding: 0 calc(.4rem + 3px) !important; }
+}
 .grid-container.immersive #notes {
     height: calc(var(--app-h, 100dvh) - 1.8rem);
+    outline: none;
+}
+.grid-container.immersive .diag-strip {
     border-left: none;
     border-right: none;
-    border-top: none;
 }
 .grid-container.immersive .flebmap {
     height: var(--app-h, 100dvh);
